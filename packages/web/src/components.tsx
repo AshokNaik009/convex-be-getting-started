@@ -1,14 +1,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  RUBRIC_TABLE,
-  THRESHOLD_VERSION,
-  entityName,
-  entityOf,
-  rolesOf,
-} from './engine';
+import { RUBRIC_TABLE, THRESHOLD_VERSION, entityName, entityOf } from './engine';
 import type { Relationship, TreeNode, Verdict } from './engine';
-import type { EntityId, GraphSlice } from '../../core/src/index.js';
+import type { EntityId } from '../../core/src/index.js';
 
 // ---------------------------------------------------------------------------
 
@@ -306,26 +300,3 @@ export function TriageControls({
 }
 
 // ---------------------------------------------------------------------------
-
-export function RoleList({ entityId }: { entityId: EntityId }) {
-  const roles = rolesOf(entityId);
-  if (roles.length === 0) return <p className="t-caption muted">Not a party on any open matter.</p>;
-  return (
-    <div className="rows">
-      {roles.map((r, i) => (
-        <div className="rowitem" key={i} style={{ cursor: 'default' }}>
-          <div>
-            <div>{r.matter.name}</div>
-            <div className="t-caption muted">{r.matter.leadPartner} · opened {r.matter.openedAt}</div>
-          </div>
-          <Chip kind={r.role === 'adverse' ? 'possible' : undefined}>{r.role}</Chip>
-          <span className="t-mono dim">{r.matterId}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function OwnerLine({ slice, id }: { slice: GraphSlice; id: EntityId }) {
-  return <span className="t-mono">{entityName(id)}</span>;
-}

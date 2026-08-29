@@ -1,95 +1,62 @@
-import { useMemo, useState } from 'react';
-import { Alerts, BookScreen, Intake, Overview } from './screens';
-import { book, emptyState, slices } from './engine';
-import type { AnalystState } from './engine';
-import type { EntityId } from '../../core/src/index.js';
+import { useCallback, useState } from 'react';
+import { Onboarding, SignIn, SignUp } from './gate';
+import { Coverage, Entities, Matters, Settings } from './modules/book';
+import { Alerts, Checks, Dashboard } from './modules/work';
+import { Shell } from './shell';
+import { AppProvider, useApp } from './state';
+import type { Route } from './state';
 
-const SCREENS = [
-  ['overview', 'Overview'],
-  ['alerts', 'Alerts'],
-  ['intake', 'Intake'],
-  ['book', 'The book'],
-] as const;
+/**
+ * Three gates before the application, in order: authenticated, onboarded, then
+ * routed. Each is a separate check rather than one combined flag, because a
+ * half-finished onboarding must resume where it stopped rather than sending the
+ * analyst back to sign-in.
+ */
+function Gated() {
+  const { state } = useApp();
+  const [wantsSignUp, setWantsSignUp] = useState(false);
 
-export default function App() {
-  const [screen, setScreen] = useState<string>('overview');
-  const [focusId, setFocusId] = useState<EntityId | undefined>();
-  const [state, setState] = useState<AnalystState>(emptyState);
+  if (!state.session) {
+    const noFirmYet = state.users.length === 0;
+    return noFirmYet || wantsSignUp ? (
+      <SignUp onSwitch={() => setWantsSignUp(false)} />
+    ) : (
+      <SignIn onSwitch={() => setWantsSignUp(true)} />
+    );
+  }
 
-  const { before, after } = useMemo(() => slices(state), [state]);
-
-  const goto = (next: string, entityId?: EntityId) => {
-    setScreen(next);
-    setFocusId(entityId);
-    window.scrollTo({ top: 0 });
-  };
-
-  /** D14 — one alert, one matter. The graph is untouched. */
-  const suppress = (key: string, matterId: string) =>
-    setState((s) => ({ ...s, suppressed: new Set(s.suppressed).add(`${key}::${matterId}`) }));
-
-  /** D14 — the edge leaves traversal, so every matter in the book is re-checked. */
-  const dispute = (relId: string, reason: string) =>
-    setState((s) => ({ ...s, disputed: new Map(s.disputed).set(relId, reason) }));
-
-  const props = { before, after, state, suppress, dispute, goto };
+  if (state.onboarding.step !== 'done') return <Onboarding />;
 
   return (
-    <>
-      <div className="announce">
-        <span>
-          Demo data. Entities, ownership and citations are real GLEIF records; the firm and its
-          matters are invented.
-        </span>
-      </div>
+    <Shell>
+      <Module />
+    </Shell>
+  );
+}
 
-      <nav className="nav">
-        <div className="brand">Adverse<span>.</span></div>
-        <div className="nav-menu">
-          {SCREENS.map(([id, label]) => (
-            <button
-              key={id}
-              className="nav-item"
-              aria-current={screen === id}
-              onClick={() => goto(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="nav-right">
-          <span className="t-caption dim">{state.disputed.size > 0 && `${state.disputed.size} disputed`}</span>
-          <button className="btn" onClick={() => goto('intake')}>New check</button>
-        </div>
-      </nav>
+function Module() {
+  const { route } = useApp();
+  switch (route.module) {
+    case 'alerts': return <Alerts />;
+    case 'checks': return <Checks />;
+    case 'matters': return <Matters />;
+    case 'entities': return <Entities />;
+    case 'coverage': return <Coverage />;
+    case 'settings': return <Settings />;
+    default: return <Dashboard />;
+  }
+}
 
-      <main>
-        {screen === 'overview' && <Overview {...props} />}
-        {screen === 'alerts' && <Alerts {...props} />}
-        {screen === 'intake' && <Intake {...props} focusId={focusId} />}
-        {screen === 'book' && <BookScreen {...props} />}
-      </main>
+export default function App() {
+  const [route, setRoute] = useState<Route>({ module: 'dashboard' });
+  const go = useCallback((next: Route) => {
+    setRoute(next);
+    window.scrollTo({ top: 0 });
+  }, []);
 
-      <footer className="footer">
-        <div className="wrap stack-lg">
-          <div className="grid-2">
-            <div className="stack-sm">
-              <div className="t-label">Ownership moves fast</div>
-              <div className="t-card" style={{ color: '#fff', maxWidth: '18ch' }}>
-                The firm's relationship graph, kept true.
-              </div>
-            </div>
-            <div className="stack-sm">
-              <div className="t-label" style={{ color: 'var(--muted)' }}>Provenance</div>
-              <div className="t-caption" style={{ color: 'var(--muted)' }}>
-                GLEIF Level 2 relationship golden copy, published {book.meta.source.publishDate}.
-                Open licence, express reuse. {book.meta.registryRows.toLocaleString()} records cited.
-              </div>
-              <div className="t-caption" style={{ color: 'var(--muted)' }}>{book.meta.fiction}</div>
-            </div>
-          </div>
-        </div>
-      </footer>
-    </>
+  return (
+    <AppProvider route={route} go={go}>
+      <Gated />
+    </AppProvider>
   );
 }
